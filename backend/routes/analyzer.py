@@ -2,20 +2,21 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 from urllib.error import URLError
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-from backend.analyzer import ZXCVBN_AVAILABLE, analyze_password, generate_password
+from backend.analyzer import DEFAULT_POLICY, ZXCVBN_AVAILABLE, analyze_password, generate_password
 from backend.breach import PREFIX_RE, fetch_hibp_range, parse_range_response
 from backend.database import db_session, get_user_policy, save_user_policy
-from backend.routes.auth import get_current_user, require_user
-from backend.security import generate_csrf_token, verify_csrf_token
+from backend.routes.auth import _set_csrf_cookie, get_current_user, require_user, validate_csrf
+from backend.security import generate_csrf_token
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent.parent / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -53,10 +54,23 @@ class GenerateRequest(BaseModel):
     csrf_token: str | None = None
 
 
+POLICY_COOKIE_NAME = "ciphervault_policy"
+
+
 def _require_csrf(request: Request, body_token: str | None = None) -> None:
     token = request.headers.get("x-csrf-token") or body_token
-    if not verify_csrf_token(token):
+    if not validate_csrf(request, token):
         raise HTTPException(status_code=403, detail="Invalid or expired CSRF token")
+
+
+def _resolve_policy(request: Request, conn, user_id: int) -> dict[str, Any]:
+    raw_cookie = request.cookies.get(POLICY_COOKIE_NAME)
+    if raw_cookie:
+        try:
+            return {**DEFAULT_POLICY, **json.loads(raw_cookie)}
+        except (ValueError, TypeError):
+            pass
+    return get_user_policy(conn, user_id)
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -67,18 +81,21 @@ def dashboard_page(request: Request):
         return RedirectResponse(url="/login", status_code=303)
 
     with db_session() as conn:
-        policy = get_user_policy(conn, user["id"])
+        policy = _resolve_policy(request, conn, user["id"])
 
-    return templates.TemplateResponse(
+    csrf_token = generate_csrf_token()
+    response = templates.TemplateResponse(
         request,
         "index.html",
         {
             "user": user,
-            "csrf_token": generate_csrf_token(),
+            "csrf_token": csrf_token,
             "policy": policy,
             "zxcvbn_available": ZXCVBN_AVAILABLE,
         },
     )
+    _set_csrf_cookie(response, csrf_token)
+    return response
 
 
 @router.post("/api/analyze")
@@ -150,7 +167,7 @@ def api_get_policy(request: Request):
     """Fetch the authenticated user's custom password policy."""
     user = require_user(request)
     with db_session() as conn:
-        policy = get_user_policy(conn, user["id"])
+        policy = _resolve_policy(request, conn, user["id"])
     return {"ok": True, "policy": policy}
 
 
@@ -163,7 +180,16 @@ def api_save_policy(request: Request, payload: PolicyConfig):
     policy_data = payload.model_dump(exclude={"csrf_token"})
     with db_session() as conn:
         saved = save_user_policy(conn, user["id"], policy_data)
-    return {"ok": True, "policy": saved}
+    response = JSONResponse(status_code=200, content={"ok": True, "policy": saved})
+    response.set_cookie(
+        key=POLICY_COOKIE_NAME,
+        value=json.dumps(saved),
+        max_age=60 * 60 * 24 * 30,
+        httponly=True,
+        samesite="lax",
+        path="/",
+    )
+    return response
 
 
 @router.get("/health")

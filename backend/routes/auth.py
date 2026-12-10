@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import os
 import re
 from datetime import timedelta
@@ -53,6 +54,30 @@ class RegisterPayload(BaseModel):
     confirm_password: str = Field(..., min_length=1, max_length=256)
     remember: bool = False
     csrf_token: str | None = None
+
+
+CSRF_COOKIE_NAME = "ciphervault_csrf"
+
+
+def validate_csrf(request: Request, submitted_token: str | None) -> bool:
+    """Validate CSRF via signed HMAC token or matching SameSite double-submit cookie."""
+    if verify_csrf_token(submitted_token):
+        return True
+    cookie_token = request.cookies.get(CSRF_COOKIE_NAME)
+    if submitted_token and cookie_token and hmac.compare_digest(submitted_token, cookie_token):
+        return True
+    return False
+
+
+def _set_csrf_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=token,
+        max_age=settings.csrf_ttl_seconds,
+        httponly=True,
+        samesite="lax",
+        path="/",
+    )
 
 
 def _client_ip(request: Request) -> str:
@@ -277,16 +302,19 @@ def login_page(request: Request):
     """Render the creative Login / Sign-up portal."""
     if get_current_user(request):
         return RedirectResponse(url="/", status_code=303)
-    return templates.TemplateResponse(
+    csrf_token = generate_csrf_token()
+    response = templates.TemplateResponse(
         request,
         "auth.html",
         {
             "mode": "login",
-            "csrf_token": generate_csrf_token(),
+            "csrf_token": csrf_token,
             "error": None,
             "identifier": "",
         },
     )
+    _set_csrf_cookie(response, csrf_token)
+    return response
 
 
 @router.get("/register", response_class=HTMLResponse)
@@ -294,16 +322,19 @@ def register_page(request: Request):
     """Render the Sign-up mode of the auth portal."""
     if get_current_user(request):
         return RedirectResponse(url="/", status_code=303)
-    return templates.TemplateResponse(
+    csrf_token = generate_csrf_token()
+    response = templates.TemplateResponse(
         request,
         "auth.html",
         {
             "mode": "register",
-            "csrf_token": generate_csrf_token(),
+            "csrf_token": csrf_token,
             "error": None,
             "identifier": "",
         },
     )
+    _set_csrf_cookie(response, csrf_token)
+    return response
 
 
 @router.post("/login")
@@ -315,7 +346,7 @@ def login_form(
     csrf_token: str = Form(""),
 ):
     """Handle standard HTML form login submission."""
-    if not verify_csrf_token(csrf_token):
+    if not validate_csrf(request, csrf_token):
         return templates.TemplateResponse(
             request,
             "auth.html",
@@ -364,7 +395,7 @@ def register_form(
     csrf_token: str = Form(""),
 ):
     """Handle standard HTML form registration submission."""
-    if not verify_csrf_token(csrf_token):
+    if not validate_csrf(request, csrf_token):
         return templates.TemplateResponse(
             request,
             "auth.html",
@@ -407,7 +438,7 @@ def register_form(
 def api_login(request: Request, payload: LoginPayload):
     """JSON login endpoint for interactive auth portal."""
     csrf_token = request.headers.get("x-csrf-token") or payload.csrf_token
-    if not verify_csrf_token(csrf_token):
+    if not validate_csrf(request, csrf_token):
         return JSONResponse(
             status_code=403,
             content={"ok": False, "error": "Invalid or expired CSRF token. Refresh and retry."},
@@ -435,7 +466,7 @@ def api_login(request: Request, payload: LoginPayload):
 def api_register(request: Request, payload: RegisterPayload):
     """JSON registration endpoint for interactive auth portal."""
     csrf_token = request.headers.get("x-csrf-token") or payload.csrf_token
-    if not verify_csrf_token(csrf_token):
+    if not validate_csrf(request, csrf_token):
         return JSONResponse(
             status_code=403,
             content={"ok": False, "error": "Invalid or expired CSRF token. Refresh and retry."},

@@ -115,15 +115,20 @@ def get_user_policy(conn: sqlite3.Connection, user_id: int) -> dict[str, Any]:
 def save_user_policy(conn: sqlite3.Connection, user_id: int, policy: dict[str, Any]) -> dict[str, Any]:
     """Persist custom password policy preferences for a user."""
     normalized = {**DEFAULT_POLICY, **policy}
-    conn.execute(
-        """
-        INSERT INTO user_policies(user_id, policy_json, updated_at)
-        VALUES (?, ?, ?)
-        ON CONFLICT(user_id) DO UPDATE SET
-            policy_json = excluded.policy_json,
-            updated_at = excluded.updated_at
-        """,
-        (user_id, json.dumps(normalized), utc_now_iso()),
-    )
-    conn.commit()
+    try:
+        conn.execute(
+            """
+            INSERT INTO user_policies(user_id, policy_json, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                policy_json = excluded.policy_json,
+                updated_at = excluded.updated_at
+            """,
+            (user_id, json.dumps(normalized), utc_now_iso()),
+        )
+        conn.commit()
+    except sqlite3.IntegrityError:
+        # On ephemeral serverless instances where user_id was created on a different instance,
+        # skip FK persistence gracefully; the cookie fallback preserves the policy.
+        conn.rollback()
     return normalized

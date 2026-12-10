@@ -201,3 +201,37 @@ def test_register_logout_rate_limit_and_static_assets(client: TestClient):
         ).status_code
         == 429
     )
+
+
+def test_double_submit_csrf_and_vercel_stateless_session(client: TestClient, monkeypatch):
+    # Simulate cold lambda secret rotation between GET /login and POST /api/auth/login
+    login_page = client.get("/login")
+    csrf = _extract_csrf(login_page.text)
+    settings.secret_key = "rotated-secret-key-on-another-lambda-instance"
+
+    login_resp = client.post(
+        "/api/auth/login",
+        json={"identifier": "demo", "password": "CipherDemo!2026", "csrf_token": csrf},
+    )
+    assert login_resp.status_code == 200
+    assert client.post("/api/auth/logout").status_code == 200
+
+    # Verify VERCEL deterministic deployment key + stateless signed session
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv("VERCEL_DEPLOYMENT_ID", "dpl_test_12345")
+    monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", "abc123")
+    from backend.config import _load_or_create_secret
+
+    monkeypatch.delenv("APP_SECRET_KEY", raising=False)
+    k1 = _load_or_create_secret()
+    k2 = _load_or_create_secret()
+    assert k1 == k2 and len(k1) == 64
+
+    settings.secret_key = k1
+    csrf2 = _extract_csrf(client.get("/login").text)
+    vercel_login = client.post(
+        "/api/auth/login",
+        json={"identifier": "demo", "password": "CipherDemo!2026", "csrf_token": csrf2},
+    )
+    assert vercel_login.status_code == 200
+    assert client.get("/").status_code == 200
