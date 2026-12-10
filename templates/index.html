@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CipherVault — Password Strength Analyzer &amp; Security Lab</title>
+    <link rel="stylesheet" href="/static/css/theme.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+    <script src="/static/js/theme.js"></script>
+</head>
+<body data-csrf="{{ csrf_token }}"
+      data-username="{{ user.username }}"
+      data-email="{{ user.email }}"
+      data-policy='{{ policy | tojson }}'>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a href="/" class="brand">
+                <div class="brand-icon" aria-hidden="true">
+                    <svg viewBox="0 0 36 36" fill="none">
+                        <path d="M18 3L31 8.5V17.5C31 25.4 25.4 31.7 18 33.5C10.6 31.7 5 25.4 5 17.5V8.5L18 3Z" stroke="currentColor" stroke-width="2.2"/>
+                        <circle cx="18" cy="17" r="4" stroke="currentColor" stroke-width="2"/>
+                        <path d="M18 21V25" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                </div>
+                <div>
+                    <span class="brand-title">CipherVault</span>
+                    <span class="brand-sub">Client-Side Password Strength &amp; Entropy Lab</span>
+                </div>
+            </a>
+
+            <div class="user-controls">
+                <button type="button" id="theme-toggle-btn" class="theme-toggle-btn" aria-label="Toggle color theme">
+                    ☀ Light Mode
+                </button>
+                <div class="user-pill">
+                    <span class="user-avatar" aria-hidden="true">{{ user.username[0]|upper }}</span>
+                    <div class="user-meta">
+                        <span class="user-name">{{ user.username }}</span>
+                        <span class="user-email">{{ user.email }}</span>
+                    </div>
+                </div>
+                <form method="POST" action="/logout">
+                    <button type="submit" class="logout-btn">Sign Out</button>
+                </form>
+            </div>
+        </div>
+    </header>
+
+    <main class="dashboard">
+        <!-- Visible Privacy & Zero-Storage Notice -->
+        <section class="privacy-banner" aria-label="Security and Privacy Notice">
+            <div class="privacy-icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M2.166 4.999A11.954 11.954 0 0010 1.944 11.954 11.954 0 0017.834 5c.11.65.166 1.32.166 2.001 0 5.225-3.34 9.67-8 11.317C5.34 16.67 2 12.225 2 7c0-.682.057-1.35.166-2.001zm11.541 3.708a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
+                </svg>
+            </div>
+            <div class="privacy-copy">
+                <strong>Zero-Knowledge Privacy Guarantee:</strong>
+                All password strength scoring, pattern analysis, and credential generation run <strong>100% locally in your browser</strong>.
+                Analyzed passwords are <strong>never transmitted, logged, or stored</strong>.
+                Optional data-breach lookups use HIBP <strong>k-anonymity</strong> (sending only the first 5 characters of a SHA-1 hash).
+            </div>
+        </section>
+
+        <div class="workspace-grid">
+            <!-- Left Column: Analyzer + Crack Times + Breach Check -->
+            <section class="panel analyzer-panel" aria-labelledby="analyzer-heading">
+                <div class="panel-header">
+                    <div>
+                        <h1 id="analyzer-heading">Password Strength Analyzer</h1>
+                        <p>Real-time entropy, multi-tier crack simulation, pattern diagnostics, and policy compliance.</p>
+                    </div>
+                    <span class="local-pill">Local Engine Active</span>
+                </div>
+
+                <div class="password-input-row">
+                    <div class="input-shell">
+                        <label for="password-input" class="sr-only">Password to analyze</label>
+                        <input type="password"
+                               id="password-input"
+                               placeholder="Type or paste a password (Press Esc to clear)..."
+                               autocomplete="off"
+                               spellcheck="false"
+                               aria-describedby="strength-live-summary">
+                        <div class="input-actions">
+                            <button type="button" id="toggle-pw-vis" class="icon-btn" aria-label="Show password" aria-pressed="false">
+                                Show
+                            </button>
+                            <button type="button" id="copy-pw-btn" class="icon-btn" aria-label="Copy password">
+                                Copy
+                            </button>
+                            <button type="button" id="clear-pw-btn" class="icon-btn" aria-label="Clear password">
+                                Clear
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Color-Coded 5-Level Strength Meter -->
+                <div class="meter-block" id="meter-block">
+                    <div class="meter-top">
+                        <div class="score-badge-wrap" id="strength-live-summary" aria-live="polite">
+                            <span class="strength-pill neutral" id="strength-label">Enter a password</span>
+                            <span class="score-fraction" id="score-fraction">0 / 100</span>
+                        </div>
+                        <span class="score-tier" id="score-tier">Level 0 / 5</span>
+                    </div>
+
+                    <div class="segmented-bar"
+                         id="strength-progressbar"
+                         role="progressbar"
+                         aria-label="Password strength score"
+                         aria-valuemin="0"
+                         aria-valuemax="100"
+                         aria-valuenow="0">
+                        <span class="seg" data-seg="1"></span>
+                        <span class="seg" data-seg="2"></span>
+                        <span class="seg" data-seg="3"></span>
+                        <span class="seg" data-seg="4"></span>
+                        <span class="seg" data-seg="5"></span>
+                    </div>
+
+                    <!-- Core Entropy & Charset Stats -->
+                    <div class="metrics-row">
+                        <div class="metric-chip">
+                            <span>Effective Entropy</span>
+                            <strong id="metric-entropy">0.0 bits</strong>
+                        </div>
+                        <div class="metric-chip">
+                            <span>Pool Entropy</span>
+                            <strong id="metric-pool-entropy">0.0 bits</strong>
+                        </div>
+                        <div class="metric-chip">
+                            <span>Length</span>
+                            <strong id="metric-length">0 chars</strong>
+                        </div>
+                        <div class="metric-chip">
+                            <span>Unique / Pool</span>
+                            <strong id="metric-unique">0 / 0</strong>
+                        </div>
+                    </div>
+
+                    <!-- 3-Tier Attack Crack Time Estimates -->
+                    <div class="crack-grid" aria-label="Estimated Crack Times">
+                        <div class="crack-card">
+                            <span class="crack-mode">Online Throttled</span>
+                            <strong id="crack-online">Instant</strong>
+                            <span class="crack-rate">100 guesses / sec</span>
+                        </div>
+                        <div class="crack-card">
+                            <span class="crack-mode">Offline Fast-Hash</span>
+                            <strong id="crack-offline">Instant</strong>
+                            <span class="crack-rate">10B guesses / sec (MD5/NTLM)</span>
+                        </div>
+                        <div class="crack-card">
+                            <span class="crack-mode">GPU Cluster Rig</span>
+                            <strong id="crack-gpu">Instant</strong>
+                            <span class="crack-rate">100B guesses / sec</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- HIBP k-Anonymity Breach Check -->
+                <div class="breach-card" aria-labelledby="breach-heading">
+                    <div class="breach-top">
+                        <div>
+                            <h2 id="breach-heading">Have I Been Pwned Breach Check</h2>
+                            <p id="breach-status-text">
+                                Uses k-anonymity: computes SHA-1 locally and sends only a 5-character hash prefix.
+                            </p>
+                        </div>
+                        <button type="button" id="breach-check-btn" class="secondary-btn compact-btn">
+                            Check Breaches
+                        </button>
+                    </div>
+                    <div id="breach-result-pill" class="breach-result hidden" aria-live="polite"></div>
+                </div>
+
+                <!-- Detected Pattern Warnings -->
+                <div class="warnings-box hidden" id="warnings-box" role="alert">
+                    <h2>Detected Pattern &amp; Dictionary Risks</h2>
+                    <ul id="warnings-list"></ul>
+                </div>
+
+                <!-- Live Requirements Checklist -->
+                <div class="sub-section">
+                    <h2>Live Requirements Checklist</h2>
+                    <div class="criteria-grid" id="criteria-grid">
+                        <div class="crit-item" data-crit="length_8">At least 8 characters</div>
+                        <div class="crit-item" data-crit="length_12">12+ characters recommended</div>
+                        <div class="crit-item" data-crit="uppercase">Uppercase letters (A–Z)</div>
+                        <div class="crit-item" data-crit="lowercase">Lowercase letters (a–z)</div>
+                        <div class="crit-item" data-crit="digits">Numbers (0–9)</div>
+                        <div class="crit-item" data-crit="special">Special symbols (!@#$...)</div>
+                        <div class="crit-item" data-crit="no_common">Not common or leetspeak</div>
+                        <div class="crit-item" data-crit="no_patterns">No walks, sequences, repeats, or dates</div>
+                    </div>
+                </div>
+
+                <!-- Specific Actionable Suggestions -->
+                <div class="sub-section">
+                    <h2>Actionable Suggestions</h2>
+                    <ul class="feedback-list" id="feedback-list" aria-live="polite">
+                        <li class="muted-item">Type or paste a password above — all scoring runs locally in your browser.</li>
+                    </ul>
+                </div>
+            </section>
+
+            <!-- Right Column: CSPRNG Generator & Custom Policy Settings -->
+            <div class="side-column">
+                <!-- Password & Passphrase Generator -->
+                <section class="panel generator-panel" aria-labelledby="generator-heading">
+                    <div class="panel-header compact">
+                        <div>
+                            <h2 id="generator-heading">Secure Generator</h2>
+                            <p>Client-side CSPRNG (<code>crypto.getRandomValues</code>)</p>
+                        </div>
+                        <div class="gen-mode-switch" role="tablist" aria-label="Generator mode">
+                            <button type="button" class="gen-mode-btn active" data-gen-mode="random" role="tab" aria-selected="true">Random</button>
+                            <button type="button" class="gen-mode-btn" data-gen-mode="passphrase" role="tab" aria-selected="false">Passphrase</button>
+                        </div>
+                    </div>
+
+                    <div class="generated-output-box">
+                        <code id="generated-output" aria-live="polite">Click Generate to create a strong credential</code>
+                        <div class="output-actions">
+                            <button type="button" id="copy-gen-btn" class="ghost-btn" aria-label="Copy generated password">Copy</button>
+                            <button type="button" id="use-gen-btn" class="ghost-btn accent" aria-label="Test generated password in analyzer">Analyze</button>
+                        </div>
+                    </div>
+
+                    <div id="random-controls" class="gen-controls">
+                        <div class="slider-row">
+                            <label for="gen-length">Length: <strong id="gen-length-val">16</strong> characters</label>
+                            <input type="range" id="gen-length" min="8" max="64" value="16">
+                        </div>
+                        <div class="toggle-grid">
+                            <label class="inline-check"><input type="checkbox" id="gen-upper" checked><span>Uppercase (A–Z)</span></label>
+                            <label class="inline-check"><input type="checkbox" id="gen-lower" checked><span>Lowercase (a–z)</span></label>
+                            <label class="inline-check"><input type="checkbox" id="gen-digits" checked><span>Numbers (0–9)</span></label>
+                            <label class="inline-check"><input type="checkbox" id="gen-special" checked><span>Symbols (!@#$)</span></label>
+                            <label class="inline-check span-2"><input type="checkbox" id="gen-ambiguous"><span>Exclude ambiguous (I, l, 1, O, 0, o)</span></label>
+                        </div>
+                    </div>
+
+                    <div id="passphrase-controls" class="gen-controls hidden">
+                        <div class="slider-row">
+                            <label for="gen-words">Word Count: <strong id="gen-words-val">4</strong> words</label>
+                            <input type="range" id="gen-words" min="3" max="8" value="4">
+                        </div>
+                        <div class="slider-row">
+                            <label for="gen-separator">Word Separator</label>
+                            <select id="gen-separator" class="select-input">
+                                <option value="-">Hyphen (-)</option>
+                                <option value=".">Period (.)</option>
+                                <option value="_">Underscore (_)</option>
+                                <option value=" ">Space ( )</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button type="button" id="generate-btn" class="primary-btn full-width">
+                        Generate Strong Credential
+                    </button>
+                </section>
+
+                <!-- Custom Password Policy Settings -->
+                <section class="panel policy-panel" aria-labelledby="policy-heading">
+                    <div class="panel-header compact">
+                        <div>
+                            <h2 id="policy-heading">Custom Password Policy</h2>
+                            <p>Configure organization rules &amp; evaluate compliance live</p>
+                        </div>
+                        <span id="policy-status-badge" class="policy-badge neutral">Waiting</span>
+                    </div>
+
+                    <div class="policy-presets">
+                        <button type="button" class="preset-btn" data-preset="nist">NIST-Style</button>
+                        <button type="button" class="preset-btn" data-preset="balanced">Balanced</button>
+                        <button type="button" class="preset-btn" data-preset="strict">Enterprise Strict</button>
+                    </div>
+
+                    <div class="policy-controls">
+                        <div class="slider-row">
+                            <label for="policy-min-len">Minimum Length: <strong id="policy-min-len-val">{{ policy.min_length }}</strong></label>
+                            <input type="range" id="policy-min-len" min="4" max="32" value="{{ policy.min_length }}">
+                        </div>
+                        <div class="toggle-grid">
+                            <label class="inline-check"><input type="checkbox" id="pol-upper" {% if policy.require_upper %}checked{% endif %}><span>Require A–Z</span></label>
+                            <label class="inline-check"><input type="checkbox" id="pol-lower" {% if policy.require_lower %}checked{% endif %}><span>Require a–z</span></label>
+                            <label class="inline-check"><input type="checkbox" id="pol-digit" {% if policy.require_digit %}checked{% endif %}><span>Require 0–9</span></label>
+                            <label class="inline-check"><input type="checkbox" id="pol-special" {% if policy.require_special %}checked{% endif %}><span>Require symbol</span></label>
+                            <label class="inline-check span-2"><input type="checkbox" id="pol-common" {% if policy.disallow_common %}checked{% endif %}><span>Block common &amp; leetspeak passwords</span></label>
+                            <label class="inline-check span-2"><input type="checkbox" id="pol-patterns" {% if policy.disallow_patterns %}checked{% endif %}><span>Block walks, sequences &amp; repeats</span></label>
+                        </div>
+                    </div>
+
+                    <ul id="policy-violations-list" class="policy-violations hidden"></ul>
+
+                    <button type="button" id="save-policy-btn" class="secondary-btn full-width">
+                        Save Policy Preferences
+                    </button>
+                </section>
+            </div>
+        </div>
+
+        <!-- Educational Section: How Attackers Crack Passwords -->
+        <section class="panel education-section" aria-labelledby="edu-heading">
+            <div class="panel-header">
+                <div>
+                    <h2 id="edu-heading">Understanding Password Attacks &amp; Defense</h2>
+                    <p>How automated cracking techniques work and how entropy, length, and uniqueness neutralize them.</p>
+                </div>
+            </div>
+
+            <div class="edu-grid">
+                <article class="edu-card">
+                    <span class="edu-tag">Exhaustive Search</span>
+                    <h3>Brute-Force &amp; GPU Attacks</h3>
+                    <p>
+                        Attackers systematically try every combination in a character pool. Modern multi-GPU rigs can
+                        test <strong>100+ billion fast hashes per second</strong>, cracking short 8-character passwords
+                        in hours. Adding length increases the keyspace exponentially (every extra random character multiplies effort by the pool size).
+                    </p>
+                </article>
+
+                <article class="edu-card">
+                    <span class="edu-tag">Wordlists + Mangling</span>
+                    <h3>Dictionary &amp; Leetspeak Attacks</h3>
+                    <p>
+                        Rather than pure random guessing, crackers feed leaked wordlists through rule engines that
+                        automatically swap <code>a &rarr; @/4</code>, <code>o &rarr; 0</code>, append years like
+                        <code>2026</code>, and test keyboard walks such as <code>qwerty</code>. Four random unrelated words
+                        beat predictable substitutions every time.
+                    </p>
+                </article>
+
+                <article class="edu-card">
+                    <span class="edu-tag">Cross-Site Replay</span>
+                    <h3>Credential Stuffing</h3>
+                    <p>
+                        When a third-party service suffers a breach, bots automatically replay leaked email/password pairs
+                        across banking, email, and cloud accounts. Even a 100-bit password fails if reused —
+                        every account needs a unique credential and MFA.
+                    </p>
+                </article>
+
+                <article class="edu-card">
+                    <span class="edu-tag">Privacy-Preserving</span>
+                    <h3>k-Anonymity Breach Checks</h3>
+                    <p>
+                        To verify whether a password has appeared in public leaks without exposing it, your browser computes
+                        its SHA-1 hash locally and queries Have I Been Pwned with <strong>only the first 5 characters</strong>.
+                        The API returns hundreds of matching suffixes, and comparison happens strictly on your device.
+                    </p>
+                </article>
+            </div>
+        </section>
+    </main>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <script src="/static/js/analyzer_engine.js"></script>
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

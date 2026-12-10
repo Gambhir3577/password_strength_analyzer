@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CipherVault — Sign In &amp; Security Portal</title>
+    <link rel="stylesheet" href="/static/css/theme.css">
+    <link rel="stylesheet" href="/static/css/auth.css">
+    <script src="/static/js/theme.js"></script>
+</head>
+<body data-initial-mode="{{ mode }}">
+    <canvas id="constellation-canvas" aria-hidden="true"></canvas>
+
+    <div class="auth-shell">
+        <!-- Left Creative Interactive Showcase -->
+        <aside class="showcase-panel" aria-label="CipherVault Security Showcase">
+            <div class="showcase-top-bar">
+                <div class="brand-lockup">
+                    <div class="brand-mark" aria-hidden="true">
+                        <svg viewBox="0 0 36 36" fill="none">
+                            <path d="M18 3L31 8.5V17.5C31 25.4 25.4 31.7 18 33.5C10.6 31.7 5 25.4 5 17.5V8.5L18 3Z" stroke="currentColor" stroke-width="2.2"/>
+                            <circle cx="18" cy="17" r="4" stroke="currentColor" stroke-width="2"/>
+                            <path d="M18 21V25" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <span class="brand-name">CipherVault</span>
+                        <span class="brand-tag">Password Strength &amp; Entropy Lab</span>
+                    </div>
+                </div>
+                <button type="button" id="theme-toggle-btn" class="theme-toggle-btn" aria-label="Toggle color theme">
+                    ☀ Light Mode
+                </button>
+            </div>
+
+            <div class="sentinel-stage">
+                <div class="sentinel-aura" id="sentinel-aura"></div>
+                <svg class="sentinel-svg" id="sentinel-svg" viewBox="0 0 260 260" fill="none" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#38bdf8"/>
+                            <stop offset="50%" stop-color="#818cf8"/>
+                            <stop offset="100%" stop-color="#10b981"/>
+                        </linearGradient>
+                    </defs>
+                    <!-- Outer dial -->
+                    <circle cx="130" cy="130" r="112" stroke="rgba(148,163,184,0.16)" stroke-width="1.5" stroke-dasharray="4 6"/>
+                    <g class="ring-outer" id="ring-outer">
+                        <circle cx="130" cy="130" r="98" stroke="url(#ringGrad)" stroke-width="2.5" stroke-dasharray="46 18 14 18" stroke-linecap="round"/>
+                        <circle cx="130" cy="32" r="4" fill="#38bdf8"/>
+                        <circle cx="228" cy="130" r="3" fill="#10b981"/>
+                    </g>
+                    <!-- Inner orbital -->
+                    <g class="ring-inner" id="ring-inner">
+                        <circle cx="130" cy="130" r="74" stroke="rgba(129,140,248,0.45)" stroke-width="2" stroke-dasharray="28 14 8 14" stroke-linecap="round"/>
+                    </g>
+                    <!-- Core Shield -->
+                    <g class="sentinel-core">
+                        <path d="M130 78L172 95V127C172 154 154 176 130 184C106 176 88 154 88 127V95L130 78Z"
+                              fill="rgba(15, 23, 42, 0.9)" stroke="url(#ringGrad)" stroke-width="2.5"/>
+                        <!-- Closed/Masked Lock Icon -->
+                        <g id="icon-locked">
+                            <rect x="114" y="124" width="32" height="25" rx="6" stroke="#e2e8f0" stroke-width="2.2" fill="rgba(56,189,248,0.12)"/>
+                            <path d="M120 124V116C120 110.5 124.5 106 130 106C135.5 106 140 110.5 140 116V124" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round"/>
+                            <circle cx="130" cy="135" r="3" fill="#10b981"/>
+                        </g>
+                        <!-- Revealed / Eye Open Icon -->
+                        <g id="icon-revealed" class="hidden">
+                            <path d="M108 131C113.5 121.5 121.2 117 130 117C138.8 117 146.5 121.5 152 131C146.5 140.5 138.8 145 130 145C121.2 145 113.5 140.5 108 131Z"
+                                  stroke="#fbbf24" stroke-width="2.2" fill="rgba(251,191,36,0.12)"/>
+                            <circle cx="130" cy="131" r="5" fill="#fbbf24"/>
+                        </g>
+                    </g>
+                </svg>
+
+                <div class="sentinel-status-pill" id="sentinel-status">
+                    <span class="status-dot"></span>
+                    <span id="sentinel-status-text">VAULT STANDBY • READY</span>
+                </div>
+            </div>
+
+            <div class="showcase-copy">
+                <h1>Audit entropy. Eliminate weak credentials.</h1>
+                <p>
+                    Measure crack resistance in real time, detect keyboard walks and reuse without storing plaintext,
+                    and generate cryptographically random passphrases.
+                </p>
+            </div>
+
+            <div class="security-badges">
+                <span class="sec-badge">PBKDF2-SHA256</span>
+                <span class="sec-badge">Zero-Plaintext DB</span>
+                <span class="sec-badge">Brute-Force Lockout</span>
+                <span class="sec-badge">HMAC Reuse Guard</span>
+            </div>
+
+            <div class="tip-card" aria-live="polite">
+                <div class="tip-header">
+                    <span class="tip-label">SECURITY INSIGHT</span>
+                    <span class="tip-counter" id="tip-counter">01 / 04</span>
+                </div>
+                <p class="tip-text" id="tip-text">
+                    A 16-character passphrase with 4 random words beats an 8-character complex password against GPU cracking.
+                </p>
+                <div class="tip-progress"><span id="tip-progress-bar"></span></div>
+            </div>
+        </aside>
+
+        <!-- Right Auth Card -->
+        <main class="auth-panel">
+            <div class="auth-card">
+                <div class="mode-tabs" role="tablist" aria-label="Authentication mode">
+                    <div class="mode-slider" id="mode-slider"></div>
+                    <button type="button"
+                            class="mode-tab {% if mode == 'login' %}active{% endif %}"
+                            role="tab"
+                            aria-selected="{{ 'true' if mode == 'login' else 'false' }}"
+                            data-mode="login"
+                            id="tab-login">
+                        Sign In
+                    </button>
+                    <button type="button"
+                            class="mode-tab {% if mode == 'register' %}active{% endif %}"
+                            role="tab"
+                            aria-selected="{{ 'true' if mode == 'register' else 'false' }}"
+                            data-mode="register"
+                            id="tab-register">
+                        Create Account
+                    </button>
+                </div>
+
+                <div class="auth-heading">
+                    <h2 id="auth-title">
+                        {% if mode == 'register' %}Create your vault account{% else %}Welcome back{% endif %}
+                    </h2>
+                    <p id="auth-subtitle">
+                        {% if mode == 'register' %}
+                            Set up an encrypted workspace for personal password audits.
+                        {% else %}
+                            Sign in to access the password analyzer and audit history.
+                        {% endif %}
+                    </p>
+                </div>
+
+                <div class="alert-banner {% if not error %}hidden{% endif %}" id="auth-alert" role="alert">
+                    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
+                    </svg>
+                    <span id="auth-alert-text">{{ error or '' }}</span>
+                </div>
+
+                <!-- LOGIN FORM -->
+                <form id="login-form"
+                      class="auth-form {% if mode != 'login' %}hidden{% endif %}"
+                      method="POST"
+                      action="/login"
+                      novalidate>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" class="csrf-input">
+
+                    <div class="field-group">
+                        <label for="login-identifier">Username or Email</label>
+                        <div class="input-wrap">
+                            <span class="input-icon" aria-hidden="true">
+                                <svg viewBox="0 0 20 20" fill="currentColor">
+                                    <path d="M10 10a4 4 0 100-8 4 4 0 000 8zm-7 8a7 7 0 1114 0H3z"/>
+                                </svg>
+                            </span>
+                            <input type="text"
+                                   id="login-identifier"
+                                   name="identifier"
+                                   value="{{ identifier }}"
+                                   placeholder="demo or you@example.com"
+                                   autocomplete="username"
+                                   required>
+                        </div>
+                    </div>
+
+                    <div class="field-group">
+                        <div class="label-row">
+                            <label for="login-password">Password</label>
+                            <span class="caps-badge hidden" id="login-caps-badge">CAPS LOCK ON</span>
+                        </div>
+                        <div class="input-wrap">
+                            <span class="input-icon" aria-hidden="true">
+                                <svg viewBox="0 0 20 20" fill="currentColor">
+                                    <path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd"/>
+                                </svg>
+                            </span>
+                            <input type="password"
+                                   id="login-password"
+                                   name="password"
+                                   placeholder="Enter your password"
+                                   autocomplete="current-password"
+                                   required>
+                            <button type="button"
+                                    class="toggle-vis-btn"
+                                    data-target="login-password"
+                                    aria-label="Show password">
+                                <svg class="eye-open" viewBox="0 0 20 20" fill="currentColor">
+                                    <path d="M10 12a2 2 0 100-4 2 2 0 000 4z"/>
+                                    <path fill-rule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clip-rule="evenodd"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="form-options">
+                        <label class="checkbox-label">
+                            <input type="checkbox" name="remember" id="login-remember" value="1">
+                            <span class="custom-check"></span>
+                            <span>Remember me for 7 days</span>
+                        </label>
+                    </div>
+
+                    <button type="submit" class="submit-btn" id="login-submit">
+                        <span class="btn-label">Unlock Vault</span>
+                        <span class="btn-spinner hidden" aria-hidden="true"></span>
+                    </button>
+
+                    <div class="demo-box">
+                        <div class="demo-meta">
+                            <span class="demo-title">Instant Sandbox Access</span>
+                            <span class="demo-creds">User: <code>demo</code> &bull; Pass: <code>CipherDemo!2026</code></span>
+                        </div>
+                        <button type="button" class="demo-fill-btn" id="fill-demo-btn">
+                            Fill Demo
+                        </button>
+                    </div>
+                </form>
+
+                <!-- REGISTER FORM -->
+                <form id="register-form"
+                      class="auth-form {% if mode != 'register' %}hidden{% endif %}"
+                      method="POST"
+                      action="/register"
+                      novalidate>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" class="csrf-input">
+
+                    <div class="field-row-2">
+                        <div class="field-group">
+                            <label for="reg-username">Username</label>
+                            <div class="input-wrap">
+                                <input type="text"
+                                       id="reg-username"
+                                       name="username"
+                                       placeholder="alex_sec"
+                                       autocomplete="username"
+                                       minlength="3"
+                                       maxlength="30"
+                                       required>
+                            </div>
+                        </div>
+                        <div class="field-group">
+                            <label for="reg-email">Email</label>
+                            <div class="input-wrap">
+                                <input type="email"
+                                       id="reg-email"
+                                       name="email"
+                                       placeholder="alex@domain.com"
+                                       autocomplete="email"
+                                       required>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="field-group">
+                        <div class="label-row">
+                            <label for="reg-password">Master Password</label>
+                            <span class="strength-mini-label" id="reg-strength-label">Min 8 characters</span>
+                        </div>
+                        <div class="input-wrap">
+                            <input type="password"
+                                   id="reg-password"
+                                   name="password"
+                                   placeholder="Create a strong password"
+                                   autocomplete="new-password"
+                                   minlength="8"
+                                   required>
+                            <button type="button"
+                                    class="toggle-vis-btn"
+                                    data-target="reg-password"
+                                    aria-label="Show password">
+                                <svg class="eye-open" viewBox="0 0 20 20" fill="currentColor">
+                                    <path d="M10 12a2 2 0 100-4 2 2 0 000 4z"/>
+                                    <path fill-rule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clip-rule="evenodd"/>
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="mini-meter" aria-hidden="true">
+                            <span class="mini-meter-fill" id="reg-meter-fill"></span>
+                        </div>
+                    </div>
+
+                    <div class="field-group">
+                        <div class="label-row">
+                            <label for="reg-confirm">Confirm Password</label>
+                            <span class="match-hint" id="reg-match-hint"></span>
+                        </div>
+                        <div class="input-wrap">
+                            <input type="password"
+                                   id="reg-confirm"
+                                   name="confirm_password"
+                                   placeholder="Repeat your password"
+                                   autocomplete="new-password"
+                                   required>
+                        </div>
+                    </div>
+
+                    <div class="form-options">
+                        <label class="checkbox-label">
+                            <input type="checkbox" name="remember" id="reg-remember" value="1">
+                            <span class="custom-check"></span>
+                            <span>Keep me signed in for 7 days</span>
+                        </label>
+                    </div>
+
+                    <button type="submit" class="submit-btn" id="register-submit">
+                        <span class="btn-label">Create Vault Account</span>
+                        <span class="btn-spinner hidden" aria-hidden="true"></span>
+                    </button>
+                </form>
+            </div>
+
+            <footer class="auth-footer">
+                <span>Protected with PBKDF2-HMAC-SHA256 &amp; CSRF guards</span>
+            </footer>
+        </main>
+    </div>
+
+    <script src="/static/js/auth.js"></script>
+</body>
+</html>
